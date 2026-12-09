@@ -1,6 +1,6 @@
 # Allowance monitoring on Obtuse
 
-Supplemental read-only investigation on December 8, 2026 CST. **The installed Agent Notify weekly meter missed newer valid observations. Keep the 3% production rule disabled until meter correctness and guard delivery are both qualified.**
+Historical read-only investigation of the earlier Agent Notify runtime on December 8, 2026 CST. The then-installed weekly meter missed newer valid observations. Agent Notify 5267083 subsequently reconciled reset timestamp jitter and added opt-in active reads. The [current qualification](QUALIFICATION.md) records verification against the updated runtime and the remaining 3% risks.
 
 ## Same account meter, different observation times
 

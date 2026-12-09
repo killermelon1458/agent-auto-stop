@@ -1,5 +1,30 @@
 # Qualification on Obtuse
 
+## Final integration requalification on December 8, 2026 CST
+
+### Installed compatibility and verified receipt
+
+- Agent Notify installed executable SHA-256 prefix `19e97520d31e` matches checkout commit `5267083`. Agent Timer installed prefix `5e07a59933d3` matches implementation `52aa227`; checkout `8a6c933` documents the updated guard. The Obtuse [system reference](/home/obtuse/Documents/system_documention/system_info_obtuse_12-05-2026.md:3984) and upstream [Notify monitoring settings](/home/obtuse/git/agent-notify/README.md:510) and [Timer composer qualification](/home/obtuse/git/agent-timer/agent-timer/COMPOSER_RECOGNITION_QUALIFICATION.md) were checked. The upstream source and executables were read-only throughout.
+- Re-ran the opt-in suite using the actual installed runtimes in a transient systemd user service. **Four tests passed in 26.334 seconds.** The mock receiver now places its cursor inside the composer, as the updated guard requires. The reset fixture includes a sufficient usage drop for a real early reset and checks one-second jitter before the 3% equality test. The first run exposed the old reset fixture assumption. No shim change or additional allowance process was needed.
+- Confirmed the designated launch still matched `agent-auto-stop:0.0` on `/tmp/tmux-1000/default`, pane `%11`, Codex PID 2772207. The updated Timer identified an empty composer during active work. The first guarded live message reached the active turn, but a shell-quoting mistake blanked the test's two acknowledgment fields. A longer corrected message at 58×26 passed the pre-paste check but failed the pre-key check and left its own draft, which was verified and cleared. Once only this test window was temporarily enlarged to 120×48, a shorter acknowledgment message delivered through the real shim in `steer` mode.
+- Confirmed processing for delivery `now-31f4bd0b7d9c`. Timer reported its usual `SUBMISSION_UNVERIFIED` at **04:31:22.616 UTC**. The Markdown arrived as an application user message, and the receiving turn wrote the requested marker to `/tmp/agent-auto-stop-final.3HF062/handshake.received` at **04:31:28.878 UTC**. This verifies application receipt and processing separately from tmux. No guard override was used.
+
+### Active and passive monitoring
+
+Verified the [production example](notify-rule.example.json) against the installed schema. It keeps `usage.passive: true` and uses `usage.active.mode: when_rules`, `interval_seconds: 60`, and an absolute Codex path. The live watcher reported eligibility with the temporary Codex rule, successful reads at 04:30:51.707 and 04:31:54.129 UTC, and no recent failures at the second read. The fresh weekly cache remained sourced from a passive rollout at 13% with the canonical reset `1797203102`, reported reset `1797203101`, and increasing jitter reconciliation counts. That verifies observed recovery from the earlier stale-meter failure. The active interval is measured with watcher scheduling and request time, and failures can back off. A reported active 3% does not fire the 3% rule because Notify adds a 0.5-point uncertainty allowance. An active integer reading of 2% can fire, as can a sufficiently fresh precise passive 3% reading through the same rule and deduplication state.
+
+### Opportunistic crossing and final checkpoint
+
+A fresh authenticated read showed 13% weekly remaining. The production watcher ran a temporary command-only 12% rule during remaining qualification, with a uniquely identifiable harmless document and no live Pushover. The weekly meter was still 13% at removal, with no fired threshold, queued action, or receipt. Natural crossing remains pending. Removed the test binding and restored the original Notify configuration byte-for-byte. Final diagnostics confirmed passive on, active off, no threshold rules and no action outcomes. The 3% production rule was never configured.
+
+The final exercise uses a disposable watcher and synthetic 97%-used weekly observation to run the installed Notify command worker, this checkout's shim, the unchanged Timer guard and the real `stop-and-compact.md` document against the designated Codex session. The command-only rule, fake account scope, config and SQLite state are isolated. No synthetic event reaches the production watcher. The private test runner writes its execution evidence to `/tmp/agent-auto-stop-final.3HF062/checkpoint-test/result.json` and restores the original tmux sizing policy. Codex's new private workspace checkpoint and return of control are the completion evidence. They can be inspected independently of the last tmux status. This report records the planned final action before the stop document ends the turn.
+
+### Production decision
+
+The intended threshold remains **3% weekly remaining** and requires operator approval to activate. This is best effort. Both sources can lag rapid usage, other sessions share the meter, active fallback can defer until 2% displayed, and a polling interval plus backoff, action scheduling and the two-second Timer dwell all consume headroom. A short screen, draft, modal, or cursor change can make either guard phase refuse. Even successful live delivery with headroom cannot establish time to checkpoint during near-limit work. Qualify the actual pane and document at its operating dimensions and retain earlier persistent work-state updates. If operators need a stronger margin, select and validate a higher threshold explicitly. The [runbook](README.md) provides binding, activation, inspection, disablement and retargeting commands.
+
+## Historical qualification before upstream fixes
+
 The shim is implemented and qualified against an isolated receiver and the installed Agent Notify workers. Guarded delivery to the designated live Codex pane is blocked by the installed Agent Timer's composer classifier. Production is disabled. [Supplemental allowance discovery](ALLOWANCE.md) identified a second production gate in Notify’s weekly reset handling.
 
 ## Runtime and scope

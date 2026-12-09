@@ -39,20 +39,48 @@ An optional `--pool` pin rejects commands from other account pools. Read the has
 
 ## Enable and inspect production
 
-After the user authorizes activation and both weekly meter correctness and guarded live delivery are qualified:
+After explicit production authorization, bind the intended pane as above. Check the scratch receipt and checkpoint results in [qualification](QUALIFICATION.md). The production example keeps passive monitoring on and enables active `when_rules` reads every 60 seconds. Active reads display rounded percentages and will not fire 3% from an active reading of exactly 3%. A precise passive reading can. Account usage, polling and delivery latency make this a best-effort checkpoint.
 
-1. Check `/home/obtuse/.local/bin/agent-notify usage` for a fresh `codex` weekly bucket, the expected pool, and pending jobs. Editing any `usage` settings changes the digest for outstanding queued actions. Let unrelated pending jobs finish before changing the rule.
-2. Create the binding above. Review the checkpoint destination under the receiving agent's workspace permissions. Test with a separate binding and a harmless document first.
-3. Back up `/home/obtuse/.config/agent-notify/config.json` privately. Merge only `usage.commands["agent-auto-stop-checkpoint"]` and rule ID `agent-auto-stop-codex-weekly` from [notify-rule.example.json](notify-rule.example.json), preserving Pushover credentials, existing settings and other rules. Validate the whole merged file with `/home/obtuse/.local/bin/agent-notify --config /absolute/path/to/private-staging.json usage`. Keep the new config user-owned and mode 0600, and atomically rename it over the original from the same directory. The watcher re-reads configuration. A fresh reading at or below **3% remaining** can fire immediately.
-4. Inspect the same `usage` command for firing and action statuses. The `command` exit status identifies shim/Timer results, while `pushover` records the separate transport outcome. Find shim JSON-line logs in `~/logs/agent_auto_stop/`. Use `/home/obtuse/.local/bin/agent-timer history --json` for Agent Timer's records. If a record includes a Timer log path, it shows where delivery stopped. Verify actual Codex receipt and the resulting checkpoint independently.
+Inspect current allowance, action status and rule IDs before editing. Let unrelated pending jobs finish because a change to any `usage` field invalidates queued jobs with the old settings digest. Use these commands to stage a private edit:
 
-The production Notify argv is `/home/obtuse/git/agent-auto-stop/agent-auto-stop deliver /home/obtuse/.config/agent-auto-stop/binding.json`. This consumes the schema-1 event on stdin, verifies its meter, rule, freshness and optional pool, and invokes Timer with the bound socket, pane, document and `--mode steer --json`. `--manual` is for an explicit operator invocation without a Notify event, using a binding prepared with a harmless document. It still checks process identity and uses Timer's guard.
+```bash
+notify=/home/obtuse/.local/bin/agent-notify
+cfg=/home/obtuse/.config/agent-notify/config.json
+"$notify" usage
+umask 077
+backup="$(mktemp "${cfg}.before-auto-stop.XXXXXX")"
+staged="$(mktemp "${cfg}.stage.XXXXXX")"
+cp -- "$cfg" "$backup"
+cp -- "$cfg" "$staged"
+"${EDITOR:-nano}" "$staged"
+```
+
+In the staging file, merge only the production command and rule and the preferred `passive` and `active` fields from [notify-rule.example.json](notify-rule.example.json). Preserve Pushover credentials and other settings. If another workflow owns the monitoring fields, coordinate the change before activation. Then validate and replace:
+
+```bash
+"$notify" --config "$staged" usage && cmp -s -- "$cfg" "$backup" &&
+  mv -- "$staged" "$cfg"
+"$notify" usage
+/home/obtuse/.local/bin/agent-timer history --json
+```
+
+The watcher re-reads configuration. A fresh qualifying observation can fire at activation. Check the Notify command and Pushover lanes separately, review the private shim logs in `~/logs/agent_auto_stop/`, and verify Codex receipt and the checkpoint independently.
+
+The production Notify argv is `/home/obtuse/git/agent-auto-stop/agent-auto-stop deliver /home/obtuse/.config/agent-auto-stop/binding.json`. This consumes the schema-1 event on stdin, verifies its meter, rule, freshness and optional pool, and invokes Timer with the bound socket, pane, document and `--mode steer --json`. `--manual` is for an explicit operator invocation without a Notify event, using a test binding prepared with a harmless document. It still checks process identity and uses Timer's guard.
 
 ## Disable, retarget or remove
 
-1. Move `binding.json` to a uniquely named private disabled path before reusing the pane. A command already past preflight can still finish. Inspect Notify action outcomes and Timer logs for an in-flight delivery. If a post-paste failure occurred, check the pane for a draft before typing.
-2. Remove only the integration command and rule IDs from the Notify JSON through the same validated atomic edit. Verify they are absent with `agent-notify usage`. Keep unrelated notifications, services and state. Re-enabling the same rule during an already-fired period does not rearm it.
-3. To retarget, use `bind` with a new explicit pane and review its identity before enabling. To remove the integration, remove the disabled binding and optional runtime logs once reviewed. The checkout, checkpoints, and upstream tools can be retained independently.
+Disarm the pane binding before editing Notify or changing the pane's assignment:
+
+```bash
+binding=/home/obtuse/.config/agent-auto-stop/binding.json
+disabled="$(mktemp "${binding}.disabled.XXXXXX")"
+mv -- "$binding" "$disabled"
+```
+
+An invocation already past preflight may finish. Inspect the logs and pane for a possible test draft. Stage another private edit with the commands above. Remove only command `agent-auto-stop-checkpoint` and rule `agent-auto-stop-codex-weekly`. Restore the previous `usage.passive` and `usage.active` values from the activation backup if this integration owned those changes. Preserve any independently changed monitoring settings. Validate and atomically replace the configuration by the same procedure. Verify with `agent-notify usage` that the rule is absent and monitoring is in the intended state.
+
+To retarget, use the exact `bind` command above with the verified replacement `--socket` and `--pane` and restore the production rule only after approval. Re-enabling the same rule during an already-fired period does not rearm it. To remove the integration, remove the disabled binding after review. Retain the checkpoints and evidence as needed.
 
 ## Failure and recovery
 
@@ -79,4 +107,4 @@ systemd-run --user --wait --pipe --collect --quiet \
 
 For a real Codex test, bind the explicitly authorized pane to a short harmless Markdown message with a unique acknowledgment marker. Use `deliver --manual`, inspect the Timer result, and check for the marker in Codex output or a controlled receipt file. Run it during legitimate work when the normal composer is recognized. Never treat tmux submission as proof of application receipt.
 
-For an opportunistic threshold test, use a separate test binding, rule and command, and a harmless acknowledgment document. Run only if guarded delivery works and legitimate qualification work remains. Select the integer threshold about one percentage point below a fresh weekly reading. Use the command action alone to avoid a live Pushover message, or explicitly approve and label any notification test. Check the observer, worker, injection and acknowledgment separately. Remove both temporary entries and disarm the test binding when remaining work finishes. A crossing that did not occur naturally remains pending.
+For an opportunistic threshold test, use a separate test binding, rule and command, and a harmless acknowledgment document. The installed `agent-notify usage-refresh` can establish the initial remaining amount without changing cached state or starting a model turn. Run only if guarded delivery works and legitimate qualification work remains. Select the integer threshold about one percentage point below a fresh weekly reading. Use the command action alone to avoid a live Pushover message, or explicitly approve and label any notification test. Check the observer, worker, injection and acknowledgment separately. Remove both temporary entries and disarm the test binding when remaining work finishes. A crossing that did not occur naturally remains pending.

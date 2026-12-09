@@ -33,7 +33,7 @@ rule = "─" * 40
 def draw(draft):
     body = draft.replace("\n", "\r\n  ") if draft else "\x1b[2mAsk anything\x1b[0m"
     os.write(1, ("\x1b[?2004h\x1b[2J\x1b[H" + rule + "\r\n› " + body
-                 + "\r\n" + rule + "\r\n").encode())
+                 + "\r\n" + rule + "\r\n\x1b[2;3H").encode())
 
 draft = ""
 draw(draft)
@@ -164,10 +164,11 @@ class Integration(unittest.TestCase):
                               env=self.watcher_env, check=False)
         return json.loads(result.stdout) if result.returncode == 0 else {}
 
-    def wait_meter(self, remaining):
+    def wait_meter(self, remaining, reported_reset=None):
         def cached():
             return next((w for w in self.report().get("windows", [])
-                         if w["window"] == "weekly" and w["remaining_percent"] == remaining), None)
+                         if w["window"] == "weekly" and w["remaining_percent"] == remaining
+                         and (reported_reset is None or w["reset_at"] == reported_reset)), None)
 
         self.wait_for(cached)
 
@@ -223,6 +224,11 @@ class Integration(unittest.TestCase):
         self.observation(99, minutes=300)
         self.wait_meter(4)
         self.assertEqual(self.report()["action_outcomes"], [])
+        anchor = self.reset
+        self.reset = anchor + 1
+        self.observation(96)
+        self.wait_meter(4, reported_reset=self.reset)
+        self.reset = anchor
         self.observation(97)
         rows = self.wait_outcomes(2)
         self.assertEqual({r["lane"]: r["status"] for r in rows},
@@ -244,6 +250,9 @@ class Integration(unittest.TestCase):
         self.assert_bytes(2)
         self.tmux("kill-pane", "-t", self.target)
         self.reset += 3600
+        # The updated watcher needs a real usage drop to establish an early reset.
+        self.observation(96)
+        self.wait_meter(4)
         self.observation(97)
         final_rows = self.wait_outcomes(6)[:2]
         self.assertEqual({r["lane"]: (r["status"], r["exit_code"]) for r in final_rows},

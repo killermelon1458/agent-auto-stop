@@ -1,5 +1,11 @@
 {
   "usage": {
+    "passive": true,
+    "active": {
+      "mode": "when_rules",
+      "interval_seconds": 60,
+      "codex_path": "/home/obtuse/.npm-global/bin/codex"
+    },
     "commands": {
       "agent-auto-stop-checkpoint": {
         "argv": [
