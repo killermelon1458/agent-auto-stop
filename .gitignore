@@ -1,0 +1,8 @@
+logs/
+*.log
+__pycache__/
+*.pyc
+.env
+WORK_STATE.md
+checkpoint-*.md
+binding*.json

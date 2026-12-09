@@ -1,0 +1,244 @@
+#!/usr/bin/python3
+"""Deliver a checkpoint document through Agent Timer to one manually bound pane."""
+
+import argparse
+from datetime import datetime, timezone
+import json
+import math
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+from uuid import uuid4
+
+
+TMUX = "/usr/bin/tmux"
+EXIT_REFUSED = 10
+EXIT_ERROR = 11
+MAX_EVENT = 65536
+
+
+class Refusal(Exception):
+    """The binding or event no longer authorizes delivery."""
+
+
+def absolute_path(value):
+    if not isinstance(value, str) or not Path(value).is_absolute():
+        raise ValueError("absolute paths are required")
+    return value
+
+
+def process_start(pid):
+    # Field 22 of proc stat follows the parenthesized command name.
+    tail = Path(f"/proc/{int(pid)}/stat").read_text().rsplit(")", 1)[1]
+    return int(tail.split()[19])
+
+
+def run(command, binding):
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(Path.home()), "LANG": "C.UTF-8"}
+    if binding.get("timer_state_home"):
+        env["XDG_STATE_HOME"] = binding["timer_state_home"]
+    return subprocess.run(command, env=env, cwd="/", stdin=subprocess.DEVNULL,
+                          capture_output=True, text=True, encoding="utf-8", timeout=15)
+
+
+def pane_identity(binding):
+    result = run(
+        [TMUX, "-S", binding["socket"], "display-message", "-p", "-t", binding["pane"],
+         "#{pane_id}\t#{pid}\t#{pane_pid}"],
+        binding,
+    )
+    pane, _, values = result.stdout.rstrip("\n").partition("\t")
+    if result.returncode or pane != binding["pane"]:
+        raise Refusal("configured pane is unavailable")
+    server_pid, pane_pid = map(int, values.split("\t"))
+    return {
+        "boot": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
+        "server_pid": server_pid,
+        "server_start": process_start(server_pid),
+        "pane_pid": pane_pid,
+        "pane_start": process_start(pane_pid),
+    }
+
+
+def target_identity(binding, expected=None):
+    first = pane_identity(binding)
+    if expected is not None and any(expected.get(key) != value for key, value in first.items()):
+        raise Refusal("tmux server or pane identity changed; bind again")
+    result = run([binding["timer"], "agents", "--socket", binding["socket"], "--json"], binding)
+    if result.returncode:
+        raise Refusal("Agent Timer could not inspect the configured socket")
+    agents = json.loads(result.stdout)["agents"]
+    targets = [agent for agent in agents
+               if agent["pane"] == binding["pane"] and agent["socket"] == binding["socket"]]
+    if len(targets) != 1 or targets[0]["agent"] != "Codex":
+        raise Refusal("configured pane has no unique foreground Codex process")
+    pid = targets[0]["agent_pid"]
+    identity = {**first, "agent_pid": pid, "agent_start": process_start(pid)}
+    if first != pane_identity(binding) or (expected is not None and identity != expected):
+        raise Refusal("configured pane or Codex process changed; bind again")
+    return identity, targets[0]["input_state"]
+
+
+def binding_config(args):
+    binding = {
+        "timer": args.timer, "socket": args.socket, "pane": args.pane,
+        "document": args.document, "log_dir": args.log_dir, "rule": args.rule,
+        "max_event_age": args.max_event_age,
+    }
+    if args.timer_state_home:
+        binding["timer_state_home"] = args.timer_state_home
+    if args.pool:
+        binding["pool"] = args.pool
+    validate_config(binding)
+    return binding
+
+
+def validate_config(binding):
+    for key in ("timer", "socket", "document", "log_dir"):
+        absolute_path(binding[key])
+    if "timer_state_home" in binding:
+        absolute_path(binding["timer_state_home"])
+    if not re.fullmatch(r"%\d+", binding["pane"]):
+        raise ValueError("pane must be an explicit tmux ID such as %11")
+    if not re.fullmatch(r"[a-zA-Z0-9_.-]{1,80}", binding["rule"]):
+        raise ValueError("rule must be an Agent Notify rule ID")
+    if type(binding["max_event_age"]) is not int or binding["max_event_age"] <= 0:
+        raise ValueError("maximum event age must be a positive number of seconds")
+
+
+def private_dir(path):
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = path.lstat()
+    if not path.is_dir() or path.is_symlink() or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise ValueError("log directory must be private and owned by the current user")
+
+
+def bind(args):
+    binding = binding_config(args)
+    if not Path(binding["document"]).is_file():
+        raise ValueError("instruction document is unavailable")
+    private_dir(Path(binding["log_dir"]))
+    binding["identity"], screen = target_identity(binding)
+    with Path(absolute_path(args.binding)).open("x", encoding="utf-8") as stream:
+        json.dump(binding, stream, indent=2)
+        stream.write("\n")
+    print(json.dumps({"pane": binding["pane"], "input_state": screen,
+                      "binding": args.binding, "agent_pid": binding["identity"]["agent_pid"]}))
+    return 0
+
+
+def check_event(binding):
+    raw = sys.stdin.buffer.readline(MAX_EVENT + 1)
+    if not raw or len(raw) > MAX_EVENT:
+        raise Refusal("a bounded Agent Notify event is required")
+    event = json.loads(raw)
+    expected = {"schema": 1, "type": "usage_threshold", "agent": "codex",
+                "window": "weekly", "bucket": "codex"}
+    if any(event.get(key) != value for key, value in expected.items()):
+        raise Refusal("event does not match the Codex weekly meter")
+    if not any(match.get("rule") == binding["rule"] for match in event.get("matches", [])):
+        raise Refusal("event does not match the bound rule")
+    if "pool" in binding and event.get("pool") != binding["pool"]:
+        raise Refusal("event does not match the bound account pool")
+    now = time.time()
+    observed = event.get("observed_at")
+    reset = event.get("reset_at")
+    if (type(observed) not in (int, float) or not math.isfinite(observed)
+            or not now - binding["max_event_age"] <= observed <= now + 5):
+        raise Refusal("event timestamp is stale or invalid")
+    if reset is not None and (type(reset) is not int or reset <= now):
+        raise Refusal("event reset has passed or is invalid")
+
+
+def log(stage, **details):
+    print(json.dumps({"time": datetime.now(timezone.utc).isoformat(), "stage": stage, **details}),
+          flush=True)
+
+
+def deliver(args):
+    with Path(absolute_path(args.binding)).open(encoding="utf-8") as stream:
+        info = os.fstat(stream.fileno())
+        if info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise ValueError("binding must be private and owned by the current user")
+        binding = json.load(stream)
+    validate_config(binding)
+    directory = Path(binding["log_dir"])
+    private_dir(directory)
+    stamp = datetime.now().strftime("%m_%d_%Y-%H_%M_%S")
+    filename = f"agent_auto_stop_{os.uname().nodename}_{stamp}-{uuid4().hex[:12]}.log"
+    result_log = directory / filename
+
+    def record(stream, stage, **data):
+        stream.write(json.dumps({"time": datetime.now(timezone.utc).isoformat(),
+                                 "stage": stage, "pane": binding["pane"], **data}) + "\n")
+        stream.flush()
+
+    with result_log.open("x", encoding="utf-8") as stream:
+        record(stream, "started", manual=args.manual)
+        try:
+            if not args.manual:
+                check_event(binding)
+            # Timer applies its own screen, identity and lock checks inside send.
+            _, screen = target_identity(binding, binding["identity"])
+            result = run([binding["timer"], "send", "--socket", binding["socket"],
+                          "--target", binding["pane"], "--mode", "steer",
+                          "--message-file", binding["document"], "--json"], binding)
+            response = json.loads(result.stdout)
+            details = {
+                "exit_code": result.returncode, "input_state_at_preflight": screen,
+                "timer_stage": response.get("stage") or response.get("error", {}).get("stage"),
+                "timer_error_code": response.get("error", {}).get("code"),
+                "delivery_id": response.get("delivery_id"), "timer_log": response.get("log"),
+            }
+            if result.returncode == 0:
+                if (response.get("stage"), response.get("verification"),
+                        response.get("application_acceptance")) != (
+                            "SUBMISSION_UNVERIFIED", "tmux_accepted_key", "unverified"):
+                    raise ValueError("Agent Timer returned an unexpected success response")
+                details["application_acceptance"] = "unverified"
+            record(stream, "timer_result", **details)
+            log("timer_result", log=str(result_log), **details)
+            return result.returncode if result.returncode >= 0 else EXIT_ERROR
+        except Refusal as error:
+            record(stream, "refused", reason=str(error))
+            log("refused", reason=str(error), log=str(result_log))
+            return EXIT_REFUSED
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError,
+                OverflowError, subprocess.TimeoutExpired) as error:
+            record(stream, "error", error_type=type(error).__name__)
+            log("error", error_type=type(error).__name__, log=str(result_log))
+            return EXIT_ERROR
+
+
+def main():
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    arming = commands.add_parser("bind", help="write a new binding for an explicit pane")
+    arming.add_argument("binding")
+    for option in ("timer", "socket", "pane", "document", "log-dir", "rule"):
+        arming.add_argument("--" + option, required=True)
+    arming.add_argument("--pool", help="optional Agent Notify account pool")
+    arming.add_argument("--timer-state-home", help="isolated XDG state root for Agent Timer")
+    arming.add_argument("--max-event-age", type=int, default=60)
+    sending = commands.add_parser("deliver", help="deliver via a saved binding")
+    sending.add_argument("binding")
+    sending.add_argument("--manual", action="store_true", help="explicit invocation without a Notify event")
+    args = parser.parse_args()
+    try:
+        return bind(args) if args.command == "bind" else deliver(args)
+    except Refusal as error:
+        log("refused", reason=str(error))
+        return EXIT_REFUSED
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError,
+            OverflowError, subprocess.TimeoutExpired) as error:
+        log("error", error_type=type(error).__name__,
+            reason=str(error) if isinstance(error, (ValueError, OSError)) else None)
+        return EXIT_ERROR
+
+
+if __name__ == "__main__":
+    sys.exit(main())

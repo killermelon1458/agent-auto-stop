@@ -1,0 +1,24 @@
+{
+  "usage": {
+    "commands": {
+      "agent-auto-stop-checkpoint": {
+        "argv": [
+          "/home/obtuse/git/agent-auto-stop/agent-auto-stop",
+          "deliver",
+          "/home/obtuse/.config/agent-auto-stop/binding.json"
+        ],
+        "timeout_seconds": 45
+      }
+    },
+    "rules": [
+      {
+        "id": "agent-auto-stop-codex-weekly",
+        "agent": "codex",
+        "window": "weekly",
+        "bucket": "codex",
+        "remaining": [3],
+        "actions": ["pushover", "agent-auto-stop-checkpoint"]
+      }
+    ]
+  }
+}
