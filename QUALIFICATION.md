@@ -1,5 +1,28 @@
 # Qualification on Obtuse
 
+## Short reference and pumping activation
+
+On December 8, 2026 CST, verified Agent Notify `5267083` and Agent Timer `52aa227` (docs `8a6c933`) remained installed. The production payload is the 113-character [short reference](stop-and-compact.prompt.md). It requests immediate execution of the [canonical checkpoint procedure](stop-and-compact.md) from disk. The canonical procedure is unchanged.
+
+### What failed at 58×26 before
+
+Timer's earlier `now-5dcfbdf411d3` passed target verification, found the composer empty, and pasted. Its **post-paste, pre-Enter screen check** required a recognizable `draft`; the classifier returned `absent`, so Timer emitted `UNSAFE_INPUT_STATE`, exit 4, and sent no Enter. An empty draft would have produced a different diagnostic. The draft became visible when the same pane enlarged. The log did not record whether the frame was clipped or a cursor visibility, stability or cursor-in-frame predicate failed at that instant. A read-only replay of an upstream shaded-draft fixture reproduced `draft → absent` by removing its upper frame boundary. That demonstrates a plausible clipping failure, not a recording of the original screen. [Timer classifier and cursor checks](/home/obtuse/git/agent-timer/agent-timer/agent-timer.py:529) · [Post-paste check](/home/obtuse/git/agent-timer/agent-timer/agent-timer.py:831)
+
+### Small-viewport file reference qualification
+
+- Ran one real Codex turn in a disposable **58×26 shaded-composer** pane. Used the actual installed watcher, isolated SQLite/rollout state and a synthetic weekly observation at exactly 3%, with a command-only rule. The shim passed a 125-character short reference to the installed Timer under its normal guard. Timer delivery `now-c367135ea748` verified the empty composer, pasted and submitted Enter. The command worker finished with exit 0.
+- The Codex rollout recorded that exact short reference at **05:18:26.559 UTC**. Codex read the harmless Markdown file, checked that the canonical production file was readable and nonempty, and wrote the exact marker `AAS-SHORT-7D21 FILE-READ-41DE`, which was specified only in the referenced file. The turn completed successfully at **05:18:33.105 UTC** with that marker in its final reply. An initial evidence collector expected the legacy user-message event shape. The v2 rollout records, tool calls and receipt verified the same turn without a retry or another model turn.
+- The real installed native Stop path reserved the completion for that exact session and turn in Notify's normal database. The expected alert is **Codex · Assignment completed**, project **AAS-SHORT-7D21**, with the matching marker if summaries are shown. Notify records that reservation before the Pushover POST, so the operator's device is the evidence of handset receipt. No separate requested notification was sent.
+- The disposable watcher and tmux server stopped. No window-sizing change was needed on an existing session. Private test evidence is at `/tmp/aas-short.HltCZv/result.json` and the linked Timer log in that record. No harmless or actual checkpoint instruction was sent to pumping.
+
+### Production activation
+
+Activated at **05:21:13 UTC on December 9** for the sole verified Codex pane in the exact session `pumping`: **`pumping:0.0`, pane `%5`**, socket `/tmp/tmux-1000/default`, Codex PID 3339797. Verified the canonical file is readable through that process's filesystem root. Pumping's workspace was `/home/obtuse/Documents/Syncthing-Git/pumping-tracker` and its viewport was 58×26. The binding at `~/.config/agent-auto-stop/binding.json` uses the short reference, steering, and the verified local meter's account pin.
+
+Agent Notify rule `agent-auto-stop-codex-weekly` matches Codex bucket `codex`, weekly only, at **3% remaining**, and has both `pushover` and `agent-auto-stop-checkpoint` actions. Passive is enabled, active is `when_rules` at **60 seconds**, and Notify retains its normal threshold deduplication. The activation preflight showed **11% weekly** and **53% five-hour** from an authenticated refresh. The existing watcher logged a successful post-activation background read; diagnostics showed both windows fresh at 11% and 53%, with no fired thresholds or pending actions. Verified the binding still identified the same foreground process and that unrelated configuration was preserved. There is no five-hour checkpoint rule. The natural production crossing is the first live operational trigger. No crossing was manufactured. Neither dependency source nor its executable was changed.
+
+Inspect freshness, rules, last active read, and action outcomes with `/home/obtuse/.local/bin/agent-notify usage`; inspect Timer history and shim logs under `~/logs/agent_auto_stop/`. The [runbook](README.md) covers disabling, rearming and retargeting. A restart or pane replacement needs a new binding. An ordinary allowance reset needs no rebind. A Codex `/new` can retain the same process and binding, so the operator must verify the intended assignment before changing threads. Short delivery reduces viewport sensitivity. A modal, draft or racing screen can still cause a safe refusal, and 3% remains a best-effort margin.
+
 ## Final integration requalification on December 8, 2026 CST
 
 ### Installed compatibility and verified receipt
